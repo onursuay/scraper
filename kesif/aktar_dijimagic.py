@@ -23,8 +23,8 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 ADAY = os.path.join(BURASI, "_places_adaylar.jsonl")
 AKTARILDI = os.path.join(BURASI, "_places_aktarildi.json")
 SID = "11vSrTS4d7Z4x_6z-v5WOFahlkklqPKBvYlB40oeANgM"
-SA = os.path.expanduser("~/.claude/secrets/lead-crm-bot-key.json")
-ENV = "/Users/onursuay/Desktop/Agency Wizard/DijiMagic/.env.local"
+SA = os.environ.get("SHEETS_SA_FILE", os.path.expanduser("~/.claude/secrets/lead-crm-bot-key.json"))
+ENV = os.environ.get("DIJIMAGIC_ENV", "/Users/onursuay/Desktop/Agency Wizard/DijiMagic/.env.local")
 UID = "64499538-5555-43ec-9ee3-ee932ac6332a"
 BK = "meta:701791105365538"
 TANITIM = "0465feb3-4696-4e61-977d-3354e0fb1872"
@@ -39,6 +39,14 @@ RAMPA = [(dt.date(2026, 11, 25), 25), (dt.date(2026, 12, 2), 40), (dt.date(2026,
 SAAT_BAS, SAAT_BIT = 10, 16
 ILK_GUN = dt.date(2026, 11, 26)  # Owner metin PDF'ini gönderimden önce okuyabilsin (24.11)
 
+# Adres doğrulama kapısı (Owner 13.12.2026): 363 firmanın 65'inden e-posta geri döndü çünkü adresler
+# doğrulanmadan aktarılıyordu. Bu tarihten sonra listeye YALNIZ SMTP doğrulaması "gecerli" olan adres girer
+# (dogrula_adaylar.py adaya "dogrulama" alanını yazar). Belirsiz (catch-all, bağlantı yok) ve geçersiz girmez.
+KAPI_TARIHI = dt.datetime(2026, 12, 14, tzinfo=dt.timezone(dt.timedelta(hours=3)))
+# Geri dönme freni (EPOSTA_PAZARLAMA_STANDARDI: >%2 dur). Kapıdan sonraki son 7 günün gönderimleri
+# en az FREN_ASGARI adetse ve geri dönme oranı FREN_ORANI'nı aşıyorsa yeni kişi EKLENMEZ.
+FREN_ORANI, FREN_ASGARI = 0.02, 20
+
 
 def tavan(gun: dt.date) -> int:
     t = 0
@@ -49,6 +57,8 @@ def tavan(gun: dt.date) -> int:
 
 
 def baglan():
+    if os.environ.get("SUPABASE_DB_URL"):
+        return psycopg2.connect(os.environ["SUPABASE_DB_URL"])
     url = re.search(r"^SUPABASE_DB_URL=(.*)$", open(ENV).read(), re.M).group(1).strip().strip("\"'")
     return psycopg2.connect(url)
 
@@ -98,6 +108,8 @@ def plan_gunu(yuk, adim, oto, bugun):
 
 def main():
     kuru = "--kuru" in sys.argv
+    if not kuru and os.path.exists(os.path.join(BURASI, "_VPS_YONETIR")) and not os.environ.get("FIRMA_KESIF_SUNUCU"):
+        sys.exit("Bu hat sunucuda çalışıyor; yerelde yalnız --kuru çalışır.")
     aktarildi = set(json.load(open(AKTARILDI))) if os.path.exists(AKTARILDI) else set()
     adaylar = [json.loads(l) for l in open(ADAY)] if os.path.exists(ADAY) else []
     v = sheets()
@@ -115,8 +127,12 @@ def main():
     # onlar tabloya YENİDEN yazılmaz, yalnız kuyruğa girer.
     db_dom = {e.split("@")[1] for e in db if "@" in e}
     yeni = []
+    dogrulanmamis = 0
     for a in adaylar:
         e, d = a["eposta"].lower(), a["domain"].lower()
+        if a.get("dogrulama") != "gecerli":
+            dogrulanmamis += 1
+            continue
         if e in aktarildi or e in db or d in db_dom or YASAK.search(d):
             continue
         if e not in tablo_eposta and d in gorulen_dom:
@@ -124,6 +140,18 @@ def main():
         a["_tabloda"] = e in tablo_eposta
         gorulen_dom.add(d); db_dom.add(d)
         yeni.append(a)
+
+    print(f"doğrulama kapısı: {dogrulanmamis} aday 'gecerli' olmadığı için alınmadı")
+    # Geri dönme freni
+    bas = max(KAPI_TARIHI, dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7))
+    k.execute("select count(*), count(*) filter (where status='bounced') from email_sends where user_id=%s and sent_at>=%s",
+              (UID, bas))
+    n, gd = k.fetchone()
+    fren = n >= FREN_ASGARI and gd / n > FREN_ORANI
+    print(f"geri dönme freni: {gd}/{n} gönderim geri döndü (eşik %{FREN_ORANI*100:.0f}, en az {FREN_ASGARI}) → "
+          f"{'DURDU: yeni kişi eklenmez' if fren else 'açık'}")
+    if fren:
+        yeni = []
 
     yuk, adim = yuk_haritasi(k)
     # Owner 24.11.2026 "mail gönderimini durdur, metinler değişmeli": otomasyonlar kapalıyken

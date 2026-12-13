@@ -15,3 +15,13 @@ debug_last_page.html
 unsubscribed.json
 clickbot_config.json
 .DS_Store
+
+# Keşif çalışma verisi: firma e-postaları ve durum dosyaları (depo herkese açık, asla girmez)
+kesif/_places_*
+kesif/_mv_kredi.json
+kesif/_uyari_durum.json
+kesif/_VPS_YONETIR
+kesif/durum.json
+kesif/_gonderim_durdurma_yedegi_*
+kesif/ilan_2026-*.md
+*.yeni

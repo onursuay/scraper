@@ -13,7 +13,7 @@ Aday kaydındaki firma adı, site, sosyal hesap ve e-posta firmanın kendi sites
   2. Bu defter: aylık istek sayacı AYLIK_TAVAN'ı geçemez (Enterprise SKU 1.000 ücretsiz/ay).
 """
 import json, os, re, sys, warnings, logging, datetime as dt
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,7 +28,11 @@ import firma_adi
 BURASI = os.path.dirname(os.path.abspath(__file__))
 DEFTER = os.path.join(BURASI, "_places_defter.json")
 CIKTI = os.path.join(BURASI, "_places_adaylar.jsonl")
-ANAHTAR = json.load(open(os.path.expanduser("~/.claude/secrets/google_places_scanner.json")))["api_key"]
+ANAHTAR = json.load(open(os.environ.get("PLACES_KEY_FILE", os.path.expanduser("~/.claude/secrets/google_places_scanner.json"))))["api_key"]
+# Günlük çalıştırmada bu koşunun en çok kaç istek atacağı (Cloud günlük kotası 32; --istek N)
+KOSU_TAVANI = None
+SORGU_SURESI = 300         # bir sorgunun site taramasına en çok 5 dk
+_kosu_istek = 0
 AYLIK_TAVAN = 990          # 1.000 ücretsiz Enterprise isteğin altında güvenlik payı
 SAYFA_SINIRI = 3           # bir sorgu için en çok 3 sayfa (60 sonuç)
 
@@ -54,7 +58,10 @@ def defter_oku():
 
 
 def defter_yaz(d):
-    json.dump(d, open(DEFTER, "w"), ensure_ascii=False, indent=1)
+    gecici = DEFTER + ".yeni"          # yarıda kesilirse defter bozulmasın
+    with open(gecici, "w") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(gecici, DEFTER)
 
 
 def ay():
@@ -67,8 +74,12 @@ class KotaBitti(Exception):
 
 
 def ara(d, sorgu, sayfa_token=None):
+    global _kosu_istek
     if d["aylik"].get(ay(), 0) >= AYLIK_TAVAN:
         raise KotaBitti("aylık tavan")
+    if KOSU_TAVANI is not None and _kosu_istek >= KOSU_TAVANI:
+        raise KotaBitti(f"bu koşunun tavanı ({KOSU_TAVANI})")
+    _kosu_istek += 1
     govde = {"textQuery": sorgu, "languageCode": "tr", "regionCode": "TR", "pageSize": 20}
     if sayfa_token:
         govde["pageToken"] = sayfa_token
@@ -156,7 +167,10 @@ def site_isle(aday):
 
 def main():
     # kullanım: tara_places.py [--sehir Konya,Eskişehir,Afyonkarahisar] [--sektor "Güzellik Merkezi"]
+    global KOSU_TAVANI
     arg = sys.argv[1:]
+    if "--istek" in arg:
+        KOSU_TAVANI = int(arg[arg.index("--istek") + 1])
     sehirler = (arg[arg.index("--sehir") + 1].split(",") if "--sehir" in arg else ["Ankara"])
     sektorler = {k: v for k, v in SEKTORLER.items()
                  if "--sektor" not in arg or k == arg[arg.index("--sektor") + 1]}
@@ -164,6 +178,8 @@ def main():
     gorulen = set(d["place_ids"])
     sorgular = []
     kuru = "--kuru" in arg
+    if not kuru and os.path.exists(os.path.join(BURASI, "_VPS_YONETIR")) and not os.environ.get("FIRMA_KESIF_SUNUCU"):
+        sys.exit("Bu hat sunucuda çalışıyor; yerelde yalnız --kuru çalışır.")
     for sehir in sehirler:
         if sehir == "Ankara":
             ilceler = json.load(open(os.path.join(BURASI, "_ilceler.json")))["Ankara"]
@@ -201,8 +217,15 @@ def main():
                 token = j.get("nextPageToken")
                 if not token:
                     break
-            with ThreadPoolExecutor(max_workers=12) as h:
-                sonuc = [s for s in h.map(site_isle, yeni) if s]
+            # Kesin süre sınırı (14.12.2026): bir site bağlantıyı açık tutup cevap vermezse tüm koşu
+            # asılı kalıyordu. Süresi dolan site atlanır; asılı iş parçacığı beklenmez (çıkışta os._exit).
+            h = ThreadPoolExecutor(max_workers=12)
+            isler = [h.submit(site_isle, a) for a in yeni]
+            bitti, kalan_is = wait(isler, timeout=SORGU_SURESI)
+            h.shutdown(wait=False, cancel_futures=True)
+            sonuc = [f.result() for f in isler if f in bitti and not f.exception() and f.result()]
+            if kalan_is:
+                print(f"   {len(kalan_is)} site {SORGU_SURESI} sn içinde cevap vermedi, atlandı", flush=True)
             with open(CIKTI, "a") as f:
                 for s in sonuc:
                     f.write(json.dumps(s, ensure_ascii=False) + "\n")
@@ -214,6 +237,8 @@ def main():
     except KotaBitti as e:
         print(f"DURDU: {e} | bu ay istek {d['aylik'].get(ay(), 0)}", flush=True)
     print(f"BİTTİ: bu koşuda {toplam_aday} aday | toplam place {len(d['place_ids'])}", flush=True)
+    sys.stdout.flush()
+    os._exit(0)   # asılı kalmış site iş parçacıklarını bekleme
 
 
 if __name__ == "__main__":

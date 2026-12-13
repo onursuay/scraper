@@ -10,7 +10,22 @@ dosyalar tarihçe olarak duruyor.
 |---|---|---|
 | 1 | `tara_places.py` | Places Text Search (ilçe × sektör kelimesi, sorgu başına en çok 3 sayfa) → firmanın **kendi sitesinden** kurumsal genel e-posta, telefon, firma adı ve sosyal hesaplar → `_places_adaylar.jsonl` |
 | 2 | `firma_adi.py` | Firma adını sitenin schema.org / og:site_name / title / logo alt metninden seçer; bozuk kodlamayı onarır (`onar`, "Ä°nce" → "İnce"). Güvenilir ad yoksa `""` döner, kayıt `inceleme` olur ve gönderime alınmaz |
-| 3 | `aktar_dijimagic.py` | Yeni adayları Iron Mountain tablosunun **Scanner** sekmesine (gid 987142293) yazar, DijiMagic Email Marketing kişilerine ekler ve ilk maili kuyruğa planlar. `--kuru` hiçbir yere yazmaz |
+| 3 | `dogrula_adaylar.py` | Henüz aktarılmamış adayların adresini **MillionVerifier** ile doğrular: `ok` → gecerli, `invalid/disposable` → gecersiz, `catch_all` → belirsiz (yeniden sorulmaz), `unknown` → en çok 3 gün, günde bir yeniden. Kredi bakiyesi kadar sorar, bakiyeyi `_mv_kredi.json`'a yazar |
+| 4 | `aktar_dijimagic.py` | Yeni adayları Iron Mountain tablosunun **Scanner** sekmesine (gid 987142293) yazar, DijiMagic Email Marketing kişilerine ekler ve ilk maili kuyruğa planlar. `--kuru` hiçbir yere yazmaz |
+
+## Otomatik çalışma (14.12.2026'dan beri)
+
+Hat sunucuda cron ile kendiliğinden çalışır; yerelde çalıştırılmaz (`_VPS_YONETIR` işareti, betikler yerelde reddeder).
+
+- **Hafta içi 11:15 TR:** `gunluk.py` → tarama (en çok 30 istek; Ankara bitince Konya, Eskişehir, Afyonkarahisar) →
+  MillionVerifier doğrulaması → yalnız `gecerli` adresler Scanner tablosuna ve DijiMagic kuyruğuna. Gönderimi DijiMagic yapar.
+- **Hafta içi 17:00 TR:** `gunluk.py --nobet` → o günkü koşu başlamadı ya da bitmediyse uyarır.
+- **Uyarı:** adım hatası, MillionVerifier kredisi 100'ün altı ya da bitti, geri dönme freni devrede, koşu hiç olmadı →
+  info@dijimagic.com'dan Owner'a e-posta (alıcı sunucudaki gizli ayarda). Aynı sorun 3 günde bir hatırlatılır, düzelince "düzeldi" gelir.
+- **Kesin süre sınırları:** bir sorgunun site taraması en çok 5 dk (asılı site atlanır), tarama adımı 3 sa, doğrulama 2 sa.
+- **Neden MillionVerifier:** sunucudan SMTP ile sormak işe yaramadı (Türk barındırıcılar port 25'i kesiyor). 14.12'de
+  daha önce geri dönen 30 adresin hiçbiri `ok` çıkmadı; ulaşan 30 adresin 8'i `ok`. Bedeli: bulunan firmaların ~dörtte biri listeye girer.
+- **Kredi:** ücretsiz 500 kredi bir kerelik; ayda ~400 kredi gerekir. Ücretli paket (10.000 kredi 39 $, süresiz) Owner onayıyla alınır.
 
 ## Kurallar
 
@@ -46,6 +61,8 @@ dosyalar tarihçe olarak duruyor.
 
 ## Açık işler
 
+- MillionVerifier hesabının e-posta doğrulaması tamamlanmadı (kod gelmedi). API çalışıyor; yalnız panelden dosya indirme kilitli.
+
 - Places taraması her gün TR 11:00'den sonra 30.11'e kadar, ardından `aktar_dijimagic.py`.
 - **1 Aralık:** Cloud konsolunda `SearchTextRequest` günlük kotası yeniden **32**'ye alınır.
 - `site_telefon` bazı sitelerde yanlış numara seçiyor (dentoran → 0244, drtolgakodaz → 0214).
@@ -54,6 +71,7 @@ dosyalar tarihçe olarak duruyor.
 ## Kullanım
 
 ```bash
+# 14.12.2026'dan beri sunucuda otomatik; yerelde yalnız --kuru çalışır
 python3 kesif/tara_places.py                 # keşif (günlük kota bitince kendisi durur)
 python3 kesif/aktar_dijimagic.py --kuru      # planı göster, hiçbir yere yazma
 python3 kesif/aktar_dijimagic.py             # tabloya yaz + DijiMagic'e aktar + kuyruğa planla
