@@ -19,6 +19,9 @@ Hat sunucuda cron ile kendiliğinden çalışır; yerelde çalıştırılmaz (`_
 
 - **Hafta içi 11:15 TR:** `gunluk.py` → tarama (en çok 30 istek; Ankara bitince Konya, Eskişehir, Afyonkarahisar) →
   MillionVerifier doğrulaması → yalnız `gecerli` adresler Scanner tablosuna ve DijiMagic kuyruğuna. Gönderimi DijiMagic yapar.
+- **Instagram DM listesi (14.12):** Instagram hesabı bulunan her firma (e-postası olmayanlar dahil) aynı tablonun
+  **"Instagram DM"** sekmesine yazılır (`instagram_listesi.py`, günlük koşunun son adımı). Mesajı Owner **elle** gönderir;
+  "DM Gönderildi" ve "Not" sütunlarına betik dokunmaz. E-postasız firmalar `_places_instagram.jsonl`'de tutulur.
 - **Hafta içi 17:00 TR:** `gunluk.py --nobet` → o günkü koşu başlamadı ya da bitmediyse uyarır.
 - **Uyarı:** adım hatası, MillionVerifier kredisi 100'ün altı ya da bitti, geri dönme freni devrede, koşu hiç olmadı →
   info@dijimagic.com'dan Owner'a e-posta (alıcı sunucudaki gizli ayarda). Aynı sorun 3 günde bir hatırlatılır, düzelince "düzeldi" gelir.

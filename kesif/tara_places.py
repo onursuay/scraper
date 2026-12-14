@@ -28,6 +28,7 @@ import firma_adi
 BURASI = os.path.dirname(os.path.abspath(__file__))
 DEFTER = os.path.join(BURASI, "_places_defter.json")
 CIKTI = os.path.join(BURASI, "_places_adaylar.jsonl")
+IG_CIKTI = os.path.join(BURASI, "_places_instagram.jsonl")   # e-postası olmayan, Instagramı olan firmalar
 ANAHTAR = json.load(open(os.environ.get("PLACES_KEY_FILE", os.path.expanduser("~/.claude/secrets/google_places_scanner.json"))))["api_key"]
 # Günlük çalıştırmada bu koşunun en çok kaç istek atacağı (Cloud günlük kotası 32; --istek N)
 KOSU_TAVANI = None
@@ -150,7 +151,14 @@ def site_isle(aday):
             if sahiplik(e, site_dom, aday["_ad"]) == "kurumsal" and onek in GENEL_ONEK:
                 uygun.append(e)
         if not uygun:
-            return None
+            # E-postası olmayan firma: Instagram'ı varsa DM listesi için kaydedilir (Owner 14.12.2026)
+            sosyal = ex.extract_social_links(site)
+            if not sosyal.get("instagram"):
+                return None
+            return {"yalniz_instagram": True, "tarih": dt.date.today().isoformat(), "sektor": aday["sektor"],
+                    "ilce": aday["ilce"], "sehir": aday.get("sehir", "Ankara"), "telefon": site_telefon(ex, site),
+                    "firma": firma_adi.siteden(site, aday["_ad"]), "domain": site_dom, "site": site,
+                    "instagram": sosyal["instagram"]}
         uygun.sort(key=lambda e: (e.split("@")[0] not in ("info", "iletisim", "bilgi"), e))
         baslik = firma_adi.siteden(site, aday["_ad"])  # Places adı yalnız seçim için, saklanmaz
         sosyal = ex.extract_social_links(site)
@@ -223,7 +231,12 @@ def main():
             isler = [h.submit(site_isle, a) for a in yeni]
             bitti, kalan_is = wait(isler, timeout=SORGU_SURESI)
             h.shutdown(wait=False, cancel_futures=True)
-            sonuc = [f.result() for f in isler if f in bitti and not f.exception() and f.result()]
+            bulundu = [f.result() for f in isler if f in bitti and not f.exception() and f.result()]
+            sonuc = [s for s in bulundu if not s.get("yalniz_instagram")]
+            ig_yalniz = [s for s in bulundu if s.get("yalniz_instagram")]
+            with open(IG_CIKTI, "a") as f:
+                for s in ig_yalniz:
+                    f.write(json.dumps(s, ensure_ascii=False) + "\n")
             if kalan_is:
                 print(f"   {len(kalan_is)} site {SORGU_SURESI} sn içinde cevap vermedi, atlandı", flush=True)
             with open(CIKTI, "a") as f:
@@ -232,7 +245,7 @@ def main():
             toplam_aday += len(sonuc)
             d["biten_sorgu"].append(anahtar)
             defter_yaz(d)
-            print(f"{ilce:15} {kelime:32} siteli {len(yeni):3} → uygun e-posta {len(sonuc):2} | "
+            print(f"{ilce:15} {kelime:32} siteli {len(yeni):3} → uygun e-posta {len(sonuc):2}, yalnız instagram {len(ig_yalniz):2} | "
                   f"bu ay istek {d['aylik'][ay()]}", flush=True)
     except KotaBitti as e:
         print(f"DURDU: {e} | bu ay istek {d['aylik'].get(ay(), 0)}", flush=True)

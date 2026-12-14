@@ -4,6 +4,8 @@
 Sıra: (1) Places taraması, bu koşuda en çok GUNLUK_ISTEK istek (önce Ankara, Ankara bitince diğer
 şehirler) → (2) yeni adayların adresini SMTP ile doğrula → (3) yalnız "gecerli" adresleri Scanner
 tablosuna ve DijiMagic Email Marketing kuyruğuna aktar (rampa + geri dönme freni aktar_dijimagic.py'de).
+(4) Instagram hesabı
+bulunan firmalar "Instagram DM" sekmesine yazılır (mesajı Owner elle gönderir).
 Gönderimi DijiMagic'in kendi zamanlayıcısı yapar. Sonuç durum.json'a yazılır.
 
 Uyarı (14.12.2026, Owner: "sistemde aksama istemiyorum"): bir adım hata verirse, MillionVerifier kredisi
@@ -138,6 +140,7 @@ def main():
                 ["tara_places.py", "--sehir", "Konya,Eskişehir,Afyonkarahisar", "--genis", "--istek", str(GUNLUK_ISTEK - kullanilan)]))
         durum["adimlar"].append(calistir("adres doğrulama", ["dogrula_adaylar.py", "--en-cok", "200"], zaman=7200))
         durum["adimlar"].append(calistir("aktarım", ["aktar_dijimagic.py"]))
+        durum["adimlar"].append(calistir("instagram listesi", ["instagram_listesi.py"]))
     except Exception as e:
         durum["hata"] = f"{type(e).__name__}: {e}"
         print("HATA:", durum["hata"], flush=True)
