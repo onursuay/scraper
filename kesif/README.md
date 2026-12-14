@@ -25,7 +25,7 @@ Hat sunucuda cron ile kendiliğinden çalışır; yerelde çalıştırılmaz (`_
 - **Kesin süre sınırları:** bir sorgunun site taraması en çok 5 dk (asılı site atlanır), tarama adımı 3 sa, doğrulama 2 sa.
 - **Neden MillionVerifier:** sunucudan SMTP ile sormak işe yaramadı (Türk barındırıcılar port 25'i kesiyor). 14.12'de
   daha önce geri dönen 30 adresin hiçbiri `ok` çıkmadı; ulaşan 30 adresin 8'i `ok`. Bedeli: bulunan firmaların ~dörtte biri listeye girer.
-- **Kredi:** ücretsiz 500 kredi bir kerelik; ayda ~400 kredi gerekir. Ücretli paket (10.000 kredi 39 $, süresiz) Owner onayıyla alınır.
+- **Kredi:** ücretsiz 500 kredi bir kerelik; ilk koşu (30 istek, 93 adres) 51 kredi harcadı, ayda ~1.100 kredi gerekir. Ücretli paket (10.000 kredi 39 $, süresiz) Owner onayıyla alınır.
 
 ## Kurallar
 
