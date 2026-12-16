@@ -30,6 +30,30 @@ Hat sunucuda cron ile kendiliğinden çalışır; yerelde çalıştırılmaz (`_
   daha önce geri dönen 30 adresin hiçbiri `ok` çıkmadı; ulaşan 30 adresin 8'i `ok`. Bedeli: bulunan firmaların ~dörtte biri listeye girer.
 - **Kredi:** ücretsiz 500 kredi bir kerelik; ilk koşu (30 istek, 93 adres) 51 kredi harcadı, ayda ~1.100 kredi gerekir. Ücretli paket (10.000 kredi 39 $, süresiz) Owner onayıyla alınır.
 
+## Instagram DM: tıklama = gönderildi, mükerrer engeli (16.12.2026)
+
+Owner: *"Instagram linkine tıkladığım zaman o firmaya mesaj gönderildi anlamına gelecek… mükerrer olarak manuel
+Instagram DM'den mesaj gönderemeyeceğim."*
+
+- **Tek doğru kaynak:** Iron Mountain tablosunun **"Instagram DM"** sekmesi (gid 1128660900). Bir hesap sekmede yalnız bir kez bulunur.
+- **Bağlantı:** "Instagram" hücresinde görünen metin `https://www.instagram.com/<hesap>`, hedefi imzalı izleme adresi
+  `https://render.dijimagic.com/ig/<hesap>.<imza>` (`ig_baglanti.py`, ayraç `;` çünkü tablo Türkçe yerel ayarda).
+- **Tıklayınca** (`ig_tiklama.py`, sunucuda `ig-tiklama.service`, 127.0.0.1:5061, Caddy `render.dijimagic.com/ig/*`):
+  "DM Gönderildi" (J) işaretlenir, "DM Tarihi" (L) yazılır, ikisi geri okunur, sonra Instagram açılır.
+  Kayıt yalnız sayfadaki betiğin POST'uyla düşer (bağlantı önizleyen botlar kayıt düşürmez). Kayıt yapılamazsa Instagram açılmaz.
+- **Daha önce tıklanmışsa** Instagram açılmaz, "Bu firmaya daha önce DM gönderildi (tarih)" uyarısı çıkar.
+  Yeniden göndermek gerekirse Owner J kutusunu elle kaldırır; bağlantı yeniden açılır.
+- **Owner firma verdiğinde:** `python3 kesif/ig_ekle.py <girdi.txt> --kuru` → sekmeyle karşılaştırır:
+  `DAHA ÖNCE GÖNDERİLDİ` / `ZATEN LİSTEDE` olanlar eklenmez; yeniler `--kuru` olmadan izlenen bağlantıyla eklenir ve geri okunur.
+  Girdi: `Firma ; Instagram ; Sektör ; İlçe ; Şehir ; Web ; Telefon ; E-posta durumu` (ilk iki alan zorunlu).
+- **Günlük koşu** (`instagram_listesi.py`): tarama adaylarına ek olarak Scanner'daki `İlan:` satırlarını da alır, yeni satırları
+  izlenen bağlantıya çevirir; çevrilemeyen kalırsa adım hata verir (uyarı e-postası).
+- **İmza anahtarı** koda yazılmaz (depo herkese açık): yerelde `~/.claude/secrets/ig_tiklama.json`, sunucuda
+  `/opt/firma-kesif/secrets/ig_tiklama.json` (`IG_TIKLAMA_FILE`, `calistir.sh`'te tanımlı). Anahtar değişirse tüm bağlantılar
+  bir sonraki koşuda yeniden imzalanır. Tıklama günlüğü: `/opt/firma-kesif/ig_tiklama.jsonl`.
+- **Tuzaklar:** `scanner.onursuay.com` bu sunucuya çözülmüyor (31.207.83.53), izleme adresi orada çalışmaz.
+  Hizmet hesabı Sheets'te dakikada 60 okuma sınırını başka otomasyonlarla paylaşıyor; bütün çağrılar `execute(num_retries=5)`.
+
 ## Kurallar
 
 - **Ücret kilidi iki katman:** Google Cloud kotası `SearchTextRequest/gün` (aşılınca 429 → betik durur) +
