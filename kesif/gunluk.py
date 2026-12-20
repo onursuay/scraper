@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Günlük otomatik firma bulma hattı (13.12.2026, sunucuda cron ile hafta içi çalışır).
 
-Sıra: (1) Places taraması, bu koşuda en çok GUNLUK_ISTEK istek (önce Ankara, Ankara bitince diğer
-şehirler) → (2) yeni adayların adresini SMTP ile doğrula → (3) yalnız "gecerli" adresleri Scanner
+Sıra: (1) Places taraması, bu koşuda en çok GUNLUK_ISTEK istek (20.12.2026'dan beri: Ankara ANKARA_PAYI,
+kalanı Konya/Eskişehir/Afyonkarahisar; bir taraf bitince hak ötekine geçer) → (2) yeni adayların adresini SMTP ile doğrula → (3) yalnız "gecerli" adresleri Scanner
 tablosuna ve DijiMagic Email Marketing kuyruğuna aktar (rampa + geri dönme freni aktar_dijimagic.py'de).
 (4) Instagram hesabı
 bulunan firmalar "Instagram DM" sekmesine yazılır (mesajı Owner elle gönderir).
@@ -18,7 +18,8 @@ from email.message import EmailMessage
 
 BURASI = os.path.dirname(os.path.abspath(__file__))
 PY = sys.executable
-GUNLUK_ISTEK = 30          # Cloud günlük SearchText kotası 32
+GUNLUK_ISTEK = 60          # 20.12.2026 Owner onayı: 30 → 60. Cloud günlük SearchText kotası 70; aylık tavan 990 tara_places.py'de
+ANKARA_PAYI = 30           # günlük isteğin Ankara'ya ayrılan kısmı; kalanı Konya/Eskişehir/Afyonkarahisar, biri bitince pay ötekine geçer
 DURUM = os.path.join(BURASI, "durum.json")
 DEFTER = os.path.join(BURASI, "_places_defter.json")
 KREDI = os.path.join(BURASI, "_mv_kredi.json")
@@ -131,13 +132,22 @@ def main():
         sys.exit("Bu hat sunucuda çalışıyor; yerelde çalıştırılmaz (çift tarama/çift aktarım olur).")
     durum = {"basla": dt.datetime.now().isoformat(timespec="seconds"), "adimlar": []}
     try:
-        once, biten_once = aylik_istek()
-        durum["adimlar"].append(calistir("tarama Ankara", ["tara_places.py", "--istek", str(GUNLUK_ISTEK)]))
-        kullanilan = aylik_istek()[0] - once
-        if kullanilan < GUNLUK_ISTEK and aylik_istek()[1] == biten_once:
-            # Ankara sorguları bitti: kalan hakla diğer şehirler
-            durum["adimlar"].append(calistir("tarama diğer şehirler",
-                ["tara_places.py", "--sehir", "Konya,Eskişehir,Afyonkarahisar", "--genis", "--istek", str(GUNLUK_ISTEK - kullanilan)]))
+        # 20.12.2026: Ankara ile diğer şehirler aynı gün taranır (Ankara'da kalan sorgular düşük verimli ilçeler).
+        # Sıra: Ankara (ANKARA_PAYI) → diğer şehirler (günün kalanı) → hâlâ hak kaldıysa Ankara'ya devam.
+        # Her adımdan önce harcanan istek defterden yeniden okunur; günün toplamı GUNLUK_ISTEK'i geçemez.
+        once = aylik_istek()[0]
+        diger = ["tara_places.py", "--sehir", "Konya,Eskişehir,Afyonkarahisar", "--genis"]
+        plan = [("tarama Ankara", ["tara_places.py"], ANKARA_PAYI),
+                ("tarama diğer şehirler", diger, None),
+                ("tarama Ankara (kalan hak)", ["tara_places.py"], None)]
+        for ad, komut, pay in plan:
+            kalan = GUNLUK_ISTEK - (aylik_istek()[0] - once)
+            if kalan <= 0:
+                break
+            hak = min(pay, kalan) if pay else kalan
+            durum["adimlar"].append(calistir(ad, komut + ["--istek", str(hak)]))
+            if any("aylık tavan" in l or "günlük kota" in l for l in durum["adimlar"][-1]["son_satirlar"]):
+                break   # aylık tavan ya da Cloud günlük kotası doldu: bugün başka tarama yok
         durum["adimlar"].append(calistir("adres doğrulama", ["dogrula_adaylar.py", "--en-cok", "200"], zaman=7200))
         durum["adimlar"].append(calistir("aktarım", ["aktar_dijimagic.py"]))
         durum["adimlar"].append(calistir("instagram listesi", ["instagram_listesi.py"]))

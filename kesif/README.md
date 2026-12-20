@@ -17,7 +17,8 @@ dosyalar tarihçe olarak duruyor.
 
 Hat sunucuda cron ile kendiliğinden çalışır; yerelde çalıştırılmaz (`_VPS_YONETIR` işareti, betikler yerelde reddeder).
 
-- **Hafta içi 11:15 TR:** `gunluk.py` → tarama (en çok 30 istek; Ankara bitince Konya, Eskişehir, Afyonkarahisar) →
+- **Hafta içi 11:15 TR:** `gunluk.py` → tarama (20.12.2026'dan beri günde en çok 60 istek: Ankara 30, kalanı Konya, Eskişehir,
+  Afyonkarahisar; bir taraf bitince hakkı ötekine geçer. Önceden 30 istek, yalnız Ankara) →
   MillionVerifier doğrulaması → yalnız `gecerli` adresler Scanner tablosuna ve DijiMagic kuyruğuna. Gönderimi DijiMagic yapar.
 - **Instagram DM listesi (14.12):** Instagram hesabı bulunan her firma (e-postası olmayanlar dahil) aynı tablonun
   **"Instagram DM"** sekmesine yazılır (`instagram_listesi.py`, günlük koşunun son adımı). Mesajı Owner **elle** gönderir;
@@ -57,6 +58,11 @@ Instagram DM'den mesaj gönderemeyeceğim."*
 ## Kurallar
 
 - **Ücret kilidi iki katman:** Google Cloud kotası `SearchTextRequest/gün` (aşılınca 429 → betik durur) +
+  🔴 **20.12.2026 konsoldan geri okundu:** proje kimliği `dijimagic`, kota **70/gün** (142'den indirildi; notlardaki 32 artık
+  geçerli değildi). Kotanın **varsayılanı 75.000/gün**: elle konan sınır kaldırılırsa günlük kilit fiilen yok olur.
+  Projedeki ikinci anahtar (`API key 1`) yalnız Drive + Picker'a kısıtlı, Places kullanmaz; Places'i yalnız `Scanner Places` anahtarı kullanır.
+  Konsolda düzenleme köprü Chrome'un gizli sekmesinde yapıldı: `Emulation.setFocusEmulationEnabled` + `Animation.setPlaybackRate`
+  verilmezse Angular pencere animasyonu bitmez, "Essential Contacts" perdesi tıklamaları yutar.
   defterdeki aylık sayaç `AYLIK_TAVAN = 990` (Enterprise SKU ayda 1.000 istek ücretsiz).
   Aylık sayaç ABD Pasifik saatine göre sıfırlanır, günlük kota TR 11:00'de.
 - **Google Maps şartı:** Places içeriği saklanmaz; defterde yalnız place ID tutulur. Ad, telefon,
